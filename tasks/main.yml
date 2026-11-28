@@ -1,5 +1,5 @@
 ---
-- name: Ensure the host is running a supported BSD
+- name: Ensure the host is running a supported operating system
   ansible.builtin.assert:
     that:
       - ansible_facts['distribution'] in ['OpenBSD', 'FreeBSD', 'Debian', 'Fedora']
@@ -13,8 +13,19 @@
         - "{{ ansible_facts['os_family'] }}.yml"
       skip: true
 
+- name: Validate root password hash
+  ansible.builtin.assert:
+    that:
+      - root_account_password_hash is defined
+      - root_account_password_hash is string
+      - root_account_password_hash | trim | length > 0
+    fail_msg: >-
+      Set root_account_password_hash to a non-empty password hash
+      compatible with the target operating system.
+    quiet: true
+
 - name: Enforce root home permissions
-  file:
+  ansible.builtin.file:
     path: "{{ root_home_directory }}"
     state: directory
     owner: root
@@ -22,24 +33,44 @@
     mode: "{{ root_home_permissions }}"
 
 - name: Manage root account
-  user:
+  ansible.builtin.user:
     name: root
     uid: '0'
     group: '0'
     state: present
-    password: "{{ root_account_password[((ansible_os_family == 'OpenBSD') |ternary('blowfish', 'sha512')) |default('undefined')] |d('*') }}"
+    password: "{{ root_account_password_hash }}"
     update_password: always
     system: True
-    shell: "{{ root_shell_location[ansible_os_family] }}"
+    shell: "{{ root_shell_path }}"
     home: "{{ root_home_directory }}"
 
+- name: Ensure .ssh directory ownership and permissions
+  ansible.builtin.file:
+    path: "{{ root_home_directory }}/.ssh"
+    state: directory
+    owner: root
+    group: "{{ root_home_group }}"
+    mode: '0700'
+  when: root_install_ssh_keys
+
+- name: Ensure authorized_keys ownership and permissions
+  ansible.builtin.file:
+    path: "{{ root_home_directory }}/.ssh/authorized_keys"
+    state: touch
+    access_time: preserve
+    modification_time: preserve
+    owner: root
+    group: "{{ root_home_group }}"
+    mode: '0600'
+  when: root_install_ssh_keys
+
 - name: Install SSH keys
-  authorized_key:
+  ansible.posix.authorized_key:
     user: root
-    key: "{{ item.options |default() }} {{ lookup('community.general.onepassword', item.key, field='public key') }}"
-    # key: "{{ lookup('file', files + '/ssh_keys/' + item.key ) }}"
+    key: "{{ item.key }}"
     key_options: "{{ item.options | d(omit) }}"
     path: "{{ root_home_directory }}/.ssh/authorized_keys"
     manage_dir: yes
     state: "{{ item.state | d('present') }}"
   with_items: "{{ root_account_keys }}"
+  when: root_install_ssh_keys

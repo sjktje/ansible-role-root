@@ -1,8 +1,13 @@
 ---
 root_home_directory: /root
-root_account_password: ''
-root_ssh_public_key: ''
-root_install_ssh_key: false
-root_home_permissions: 0700
+#root_account_password_hash:
+
+root_account_keys: []
+# root_account_keys:
+#   - key: "{{ lookup('community.general.onepassword', 'id_ed25519', field='public key') }}"
+#     options: restrict
+#     state: present
+root_install_ssh_keys: false
+root_home_permissions: '0700'
 root_home_group: "{{ _root_home_group }}"
 root_shell_path: "{{ _root_shell_path }}"
