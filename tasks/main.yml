@@ -19,7 +19,7 @@
     state: directory
     owner: root
     group: "{{ root_home_group }}"
-    mode: '0700'
+    mode: "{{ root_home_permissions }}"
 
 - name: Manage root account
   user:
