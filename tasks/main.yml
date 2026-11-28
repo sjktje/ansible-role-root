@@ -1,0 +1,45 @@
+---
+- name: Ensure the host is running a supported BSD
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] in ['OpenBSD', 'FreeBSD', 'Debian', 'Fedora']
+    quiet: true
+
+- name: Set OS dependent variables
+  ansible.builtin.include_vars: "{{ item }}"
+  with_first_found:
+    - files:
+        - "{{ ansible_facts['distribution'] }}.yml"
+        - "{{ ansible_facts['os_family'] }}.yml"
+      skip: true
+
+- name: Enforce root home permissions
+  file:
+    path: "{{ root_home_directory }}"
+    state: directory
+    owner: root
+    group: "{{ root_home_group }}"
+    mode: '0700'
+
+- name: Manage root account
+  user:
+    name: root
+    uid: '0'
+    group: '0'
+    state: present
+    password: "{{ root_account_password[((ansible_os_family == 'OpenBSD') |ternary('blowfish', 'sha512')) |default('undefined')] |d('*') }}"
+    update_password: always
+    system: True
+    shell: "{{ root_shell_location[ansible_os_family] }}"
+    home: "{{ root_home_directory }}"
+
+- name: Install SSH keys
+  authorized_key:
+    user: root
+    key: "{{ item.options |default() }} {{ lookup('community.general.onepassword', item.key, field='public key') }}"
+    # key: "{{ lookup('file', files + '/ssh_keys/' + item.key ) }}"
+    key_options: "{{ item.options | d(omit) }}"
+    path: "{{ root_home_directory }}/.ssh/authorized_keys"
+    manage_dir: yes
+    state: "{{ item.state | d('present') }}"
+  with_items: "{{ root_account_keys }}"
